@@ -1,5 +1,5 @@
 import * as crypto from "node:crypto";
-import { exec, execFile } from "node:child_process";
+import { exec, execFile, spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as https from "node:https";
 import * as os from "node:os";
@@ -85,7 +85,10 @@ export function buildAuthUrl(options?: {
   return `${AUTH_URL}?${params.toString()}`;
 }
 
-export function parseRedirectCode(codeOrUrl: string): string {
+export function parseRedirectParams(codeOrUrl: string): {
+  code?: string;
+  state?: string;
+} {
   const trimmed = codeOrUrl.trim().replace(/^['"]+|['"]+$/g, "");
   const embeddedRedirect = trimmed.match(/de\.rewe\.app:\/\/[^\s'"<>]+/i);
   const candidate = embeddedRedirect ? embeddedRedirect[0] : trimmed;
@@ -94,8 +97,9 @@ export function parseRedirectCode(codeOrUrl: string): string {
     try {
       const normalized = candidate.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "https://dummy/");
       const parsed = new URL(normalized);
-      const code = parsed.searchParams.get("code");
-      if (code) return code;
+      const code = parsed.searchParams.get("code") || undefined;
+      const state = parsed.searchParams.get("state") || undefined;
+      if (code) return { code, ...(state ? { state } : {}) };
     } catch {
       // Fallback to regex / raw input below
     }
@@ -103,14 +107,47 @@ export function parseRedirectCode(codeOrUrl: string): string {
 
   const codeMatch = candidate.match(/(?:[?&]|^)code=([^&#\s'"]+)/);
   if (codeMatch?.[1]) {
+    let code: string;
     try {
-      return decodeURIComponent(codeMatch[1]);
+      code = decodeURIComponent(codeMatch[1]);
     } catch {
-      return codeMatch[1];
+      code = codeMatch[1];
     }
+    const stateMatch = candidate.match(/(?:[?&]|^)state=([^&#\s'"]+)/);
+    return { code, ...(stateMatch?.[1] ? { state: stateMatch[1] } : {}) };
   }
 
-  return trimmed;
+  return { code: trimmed };
+}
+
+export function parseRedirectCode(codeOrUrl: string): string {
+  return parseRedirectParams(codeOrUrl).code ?? codeOrUrl.trim();
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a, "utf-8");
+  const bb = Buffer.from(b, "utf-8");
+  if (ab.byteLength !== bb.byteLength) return false;
+  return crypto.timingSafeEqual(ab, bb);
+}
+
+export function verifyRedirectState(
+  redirectInput: string,
+  pending: Pick<PendingPkceState, "state">
+): void {
+  const returned = parseRedirectParams(redirectInput).state;
+  if (!returned) {
+    console.error(
+      "[rewe-mcp] WARNING: redirect input did not include an OAuth state parameter; PKCE still protects the code exchange."
+    );
+    return;
+  }
+  if (!timingSafeStringEqual(returned, pending.state)) {
+    throw new ReweAuthError(
+      "STATE_MISMATCH",
+      "OAuth state parameter in the redirect does not match the pending login request. Start the login again and use the fresh redirect URL."
+    );
+  }
 }
 
 export function isAuthorizationRedirectUrl(targetUrl: string): boolean {
@@ -211,7 +248,37 @@ function httpsRequestOnce(
   });
 }
 
-function curlRequestOnce(
+function quoteCurlConfigValue(value: string): string {
+  return `"${value
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, "\\r")
+    .replace(/\n/g, "\\n")}"`;
+}
+
+/**
+ * Builds a curl config file body so headers (including the Bearer token) and the
+ * request body travel over stdin instead of appearing in the process argv.
+ */
+export function buildCurlConfig(
+  headers: Record<string, string>,
+  body?: string,
+  mtlsFiles?: { certFile: string; keyFile: string }
+): string {
+  const lines = Object.entries(headers).map(
+    ([k, v]) => `header = ${quoteCurlConfigValue(`${k}: ${v}`)}`
+  );
+  if (body !== undefined) {
+    lines.push(`data-raw = ${quoteCurlConfigValue(body)}`);
+  }
+  if (mtlsFiles) {
+    lines.push(`cert = ${quoteCurlConfigValue(mtlsFiles.certFile)}`);
+    lines.push(`key = ${quoteCurlConfigValue(mtlsFiles.keyFile)}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+export function curlRequestOnce(
   urlStr: string,
   method: string,
   headers: Record<string, string>,
@@ -221,6 +288,33 @@ function curlRequestOnce(
 ): Promise<AuthFetchResponse> {
   return new Promise((resolve, reject) => {
     const delimiter = Buffer.from("\n---HTTP_STATUS---");
+    let tempDir: string | undefined;
+    let certFile = mtlsPaths?.certPath;
+    let keyFile = mtlsPaths?.keyPath;
+
+    if (mtlsPaths && (!certFile || !keyFile)) {
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "rewe-mcp-mtls-"));
+      try {
+        fs.chmodSync(tempDir, 0o700);
+      } catch {
+        // Best effort on platforms without POSIX modes
+      }
+      certFile = path.join(tempDir, "cert.pem");
+      keyFile = path.join(tempDir, "key.pem");
+      fs.writeFileSync(certFile, mtlsPaths.cert, { mode: 0o600 });
+      fs.writeFileSync(keyFile, mtlsPaths.key, { mode: 0o600 });
+    }
+
+    const cleanupTempDir = () => {
+      if (!tempDir) return;
+      try {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      } catch {
+        // Ignore cleanup failure
+      }
+      tempDir = undefined;
+    };
+
     const args: string[] = [
       "-s",
       "-S",
@@ -228,55 +322,62 @@ function curlRequestOnce(
       method,
       "-w",
       `\n---HTTP_STATUS---%{http_code}`,
+      "--config",
+      "-",
       urlStr,
     ];
-
-    if (mtlsPaths) {
-      let certFile = mtlsPaths.certPath;
-      let keyFile = mtlsPaths.keyPath;
-      if (!certFile || !keyFile) {
-        const fallbackDir = path.join(os.tmpdir(), "rewe-mcp-mtls");
-        fs.mkdirSync(fallbackDir, { recursive: true, mode: 0o700 });
-        certFile = path.join(fallbackDir, "cert.pem");
-        keyFile = path.join(fallbackDir, "key.pem");
-        fs.writeFileSync(certFile, mtlsPaths.cert, { mode: 0o600 });
-        fs.writeFileSync(keyFile, mtlsPaths.key, { mode: 0o600 });
-      }
-      args.push("--cert", certFile, "--key", keyFile);
-    }
-
-    for (const [k, v] of Object.entries(headers)) {
-      args.push("-H", `${k}: ${v}`);
-    }
-    if (body !== undefined) {
-      args.push("--data-raw", body);
-    }
-
-    execFile(
-      "curl",
-      args,
-      { encoding: "buffer", maxBuffer: 20 * 1024 * 1024, signal },
-      (err, stdout, stderr) => {
-        if (err) {
-          return reject(
-            new Error(`curl failed: ${err.message} (${stderr?.toString?.("utf-8") || ""})`)
-          );
-        }
-        const outBuf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout || "");
-        const idx = outBuf.lastIndexOf(delimiter);
-        const bodyBuf = idx >= 0 ? outBuf.subarray(0, idx) : outBuf;
-        const statusStr =
-          idx >= 0 ? outBuf.subarray(idx + delimiter.length).toString("utf-8").trim() : "0";
-        const statusCode = parseInt(statusStr, 10) || 0;
-        resolve({
-          ok: statusCode >= 200 && statusCode < 300,
-          status: statusCode,
-          buffer: async () => bodyBuf,
-          text: async () => bodyBuf.toString("utf-8"),
-          json: async () => JSON.parse(bodyBuf.toString("utf-8")),
-        });
-      }
+    const configBody = buildCurlConfig(
+      headers,
+      body,
+      certFile && keyFile ? { certFile, keyFile } : undefined
     );
+
+    let child: ChildProcess;
+    try {
+      child = spawn("curl", args, { signal, stdio: ["pipe", "pipe", "pipe"] });
+    } catch (err: any) {
+      cleanupTempDir();
+      reject(new Error(`curl failed: ${err?.message || err}`));
+      return;
+    }
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    child.stdout?.on("data", (c: Buffer) => stdoutChunks.push(c));
+    child.stderr?.on("data", (c: Buffer) => stderrChunks.push(c));
+
+    child.on("error", (err: any) => {
+      cleanupTempDir();
+      reject(new Error(`curl failed: ${err?.message || err}`));
+    });
+
+    child.on("close", (code: number | null) => {
+      cleanupTempDir();
+      if (code !== 0) {
+        reject(
+          new Error(
+            `curl failed: exited with code ${code} (${Buffer.concat(stderrChunks).toString("utf-8")})`
+          )
+        );
+        return;
+      }
+      const outBuf = Buffer.concat(stdoutChunks);
+      const idx = outBuf.lastIndexOf(delimiter);
+      const bodyBuf = idx >= 0 ? outBuf.subarray(0, idx) : outBuf;
+      const statusStr =
+        idx >= 0 ? outBuf.subarray(idx + delimiter.length).toString("utf-8").trim() : "0";
+      const statusCode = parseInt(statusStr, 10) || 0;
+      resolve({
+        ok: statusCode >= 200 && statusCode < 300,
+        status: statusCode,
+        buffer: async () => bodyBuf,
+        text: async () => bodyBuf.toString("utf-8"),
+        json: async () => JSON.parse(bodyBuf.toString("utf-8")),
+      });
+    });
+
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(configBody);
   });
 }
 
@@ -845,6 +946,7 @@ export async function loginInteractive(opts: {
         `No pending PKCE state found at ${getPkceStateFilePath()}. Run 'npm run login' first.`
       );
     }
+    verifyRedirectState(opts.redirectInput, pending);
     console.log("=".repeat(60));
     console.log("🔐 REWE MCP LOGIN (Keycloak SSO + PKCE Exchange)");
     console.log("=".repeat(60));
@@ -923,6 +1025,7 @@ export async function loginInteractive(opts: {
 
   console.log("\nExchanging authorization code with account.rewe.de...");
   try {
+    verifyRedirectState(codeToExchange, { state });
     const tokens = await exchangeCode(codeToExchange, codeVerifier, {
       save: true,
       tokenStore: opts.tokenStore,
