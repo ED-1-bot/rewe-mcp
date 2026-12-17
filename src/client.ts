@@ -16,7 +16,12 @@ import {
 } from "./auth.js";
 import { CacheStats, TtlCache, cacheKey, getSharedCache } from "./cache.js";
 import { CACHE_TTL, cacheKeyFor, cachePolicyFor } from "./cache-policy.js";
-import { ReweApiError, normalizeToolError, type ReweErrorCode } from "./errors.js";
+import {
+  ReweApiError,
+  httpStatusToErrorCode,
+  normalizeToolError,
+  type ReweErrorCode,
+} from "./errors.js";
 import * as basket from "./services/basket.js";
 import * as loyalty from "./services/loyalty.js";
 import * as offers from "./services/offers.js";
@@ -62,6 +67,36 @@ export interface ReweClientOptions {
   tokenStore?: TokenStore;
   fetchFn?: (url: string, options: AuthFetchOptions) => Promise<AuthFetchResponse>;
   marketConfig?: MarketConfig;
+}
+
+function resolveErrorPath(data: unknown, errorPath: unknown): unknown {
+  if (!Array.isArray(errorPath) || errorPath.length === 0) return data;
+  let current: any = data;
+  for (const segment of errorPath) {
+    if (current === null || current === undefined) return undefined;
+    current = current[segment as string | number];
+  }
+  return current;
+}
+
+/**
+ * GraphQL gateways answer HTTP 200 with `errors` even when the requested field is null,
+ * so an error only counts as swallowed when its path resolves to nothing in `data`.
+ */
+function findUnresolvedGraphQlError(parsed: any): any | undefined {
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !Array.isArray(parsed.errors) ||
+    parsed.errors.length === 0
+  ) {
+    return undefined;
+  }
+  if (parsed.data === null || parsed.data === undefined) return parsed.errors[0];
+  return parsed.errors.find((err: any) => {
+    const value = resolveErrorPath(parsed.data, err?.path);
+    return value === null || value === undefined;
+  });
 }
 
 function extractJwtSubject(jwt: string | undefined): string | undefined {
@@ -366,17 +401,15 @@ export class ReweClient {
       return text as unknown as T;
     }
 
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      Array.isArray(parsed.errors) &&
-      parsed.errors.length > 0 &&
-      (parsed.data === undefined || parsed.data === null)
-    ) {
+    const unresolvedError = findUnresolvedGraphQlError(parsed);
+    if (unresolvedError) {
+      const upstreamStatus = Number(unresolvedError?.extensions?.statusCode);
+      const status =
+        Number.isFinite(upstreamStatus) && upstreamStatus > 0 ? upstreamStatus : 502;
       throw new ReweApiError(
-        "UPSTREAM_ERROR",
-        String(parsed.errors[0]?.message || "REWE API returned errors"),
-        502,
+        httpStatusToErrorCode(status),
+        String(unresolvedError?.message || "REWE API returned errors"),
+        status,
         endpoint,
         parsed.errors
       );

@@ -3,6 +3,17 @@ import { mapBasket, mapFavoriteList, mapTimeslot } from "../mappers.js";
 import { FavoriteList, ReweBasket, ServiceType, Timeslot } from "../types.js";
 import { ReweTransport } from "./transport.js";
 
+// The basket gateway rejects `Accept: application/json` with a 406 inside a GraphQL
+// error envelope and returns an empty basket; only a wildcard Accept works.
+const BASKET_ACCEPT = "*/*";
+
+function basketHeaders(basketId?: string): Record<string, string> {
+  return {
+    Accept: BASKET_ACCEPT,
+    ...(basketId ? { "rd-basket-id": basketId, "x-rd-basket-id": basketId } : {}),
+  };
+}
+
 export async function getFavorites(
   t: ReweTransport,
   options: { includeProducts?: boolean } = {}
@@ -115,7 +126,7 @@ export async function createOrGetBasket(
     zipCode,
     serviceType,
     includeMarketHeaders: true,
-    headers: options.basketId ? { "x-rd-basket-id": options.basketId } : undefined,
+    headers: basketHeaders(options.basketId),
     body: { includeTimeslot: true },
   });
 
@@ -171,7 +182,7 @@ export async function setBasketItemQuantity(
         zipCode,
         serviceType,
         includeMarketHeaders: true,
-        headers: { "x-rd-basket-id": basketId },
+        headers: basketHeaders(basketId),
       }
     );
     return mapBasket(data, { marketId, zipCode, serviceType });
@@ -187,7 +198,7 @@ export async function setBasketItemQuantity(
       zipCode,
       serviceType,
       includeMarketHeaders: true,
-      headers: { "x-rd-basket-id": basketId },
+      headers: basketHeaders(basketId),
       body: {
         quantity: options.quantity,
         basketVersion: version,
@@ -226,7 +237,7 @@ export async function getTimeslots(
     zipCode,
     serviceType,
     includeMarketHeaders: true,
-    headers: basketId ? { "x-rd-basket-id": basketId } : undefined,
+    headers: basketHeaders(basketId),
   });
 
   const list: any[] =
