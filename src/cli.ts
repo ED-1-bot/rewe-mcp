@@ -113,7 +113,7 @@ if (isDirectExecution() && !process.env.NODE_TEST_CONTEXT) {
   runCliCommand(process.argv.slice(2), client)
     .then((handled) => {
       if (!handled) {
-        console.log("Usage: rewe-mcp-cli <login [--manual] | status>");
+        console.log("Usage: rewe-mcp-cli <login [--manual] [--browser] | status>");
         process.exit(1);
       }
     })

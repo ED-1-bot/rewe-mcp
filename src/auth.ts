@@ -665,26 +665,46 @@ export async function getAuthStatus(tokenStore?: TokenStore): Promise<AuthSessio
 
 let stealthConfigured = false;
 
+export interface BrowserRuntime {
+  chromium: any;
+  stealth: any;
+}
+
+export async function loadBrowserRuntime(
+  loader: (specifier: string) => Promise<any> = (specifier) => import(specifier)
+): Promise<BrowserRuntime | null> {
+  try {
+    const pwe = await loader("playwright-extra");
+    const stealthMod = await loader("puppeteer-extra-plugin-stealth");
+    const stealth = stealthMod?.default || stealthMod;
+    const chromium = pwe?.chromium ?? pwe?.default?.chromium;
+    if (!chromium) throw new Error("playwright-extra chromium not available");
+    return { chromium, stealth };
+  } catch {
+    try {
+      const pw = await loader("playwright");
+      const chromium = pw?.chromium ?? pw?.default?.chromium;
+      if (chromium) return { chromium, stealth: undefined };
+    } catch {
+      // Optional packages absent; fall through to manual login
+    }
+    console.error(
+      "[rewe-mcp] Optional Playwright packages are not installed; falling back to manual login. Install with: npm install playwright playwright-extra puppeteer-extra-plugin-stealth"
+    );
+    return null;
+  }
+}
+
 export async function loginWithBrowser(
   url: string
 ): Promise<{ redirectUrl: string; close: () => Promise<void> } | null> {
-  let chromium: any;
-  try {
-    const pwe = await import("playwright-extra");
-    const stealthMod = await import("puppeteer-extra-plugin-stealth");
-    const stealth = (stealthMod as any).default || stealthMod;
-    chromium = pwe.chromium;
-    if (!stealthConfigured) {
-      chromium.use(stealth());
-      stealthConfigured = true;
-    }
-  } catch {
-    try {
-      const pw = await import("playwright");
-      chromium = pw.chromium;
-    } catch {
-      return null;
-    }
+  const runtime = await loadBrowserRuntime();
+  if (!runtime) return null;
+
+  const chromium = runtime.chromium;
+  if (runtime.stealth && !stealthConfigured) {
+    chromium.use(runtime.stealth());
+    stealthConfigured = true;
   }
 
   const profileDir = path.join(os.homedir(), ".config", "rewe-mcp", "browser_profile");
