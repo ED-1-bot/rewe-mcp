@@ -78,9 +78,13 @@ docker build -t rewe-mcp .
 docker run -d \
   -p 3000:3000 \
   -v ~/.config/rewe-mcp:/data \
+  -e MCP_HTTP_HOST=0.0.0.0 \
   -e MCP_HTTP_AUTH_TOKEN=your-secret-token \
+  -e MCP_HTTP_ALLOWED_HOSTS=localhost:3000,127.0.0.1:3000 \
   rewe-mcp
 ```
+
+Containerized HTTP mode needs `MCP_HTTP_HOST=0.0.0.0` to listen outside the container. Because DNS rebinding protection is on by default, also add the public `Host` header value(s) to `MCP_HTTP_ALLOWED_HOSTS` when clients reach it via a hostname other than loopback.
 
 When `/data` exists, `rewe-mcp` automatically looks for `/data/certs/certificate.pem`, `/data/certs/private.key`, `/data/tokens.json`, and `/data/store.json`.
 

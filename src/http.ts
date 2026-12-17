@@ -64,15 +64,40 @@ function sha256(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
 }
 
-function isLoopbackHost(host: string): boolean {
-  return host === "127.0.0.1" || host === "::1" || host === "[::1]" || host === "localhost";
+function envFlag(value: string | undefined, defaultValue: boolean): boolean {
+  const normalized = (value ?? "").trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(normalized)) return true;
+  if (["0", "false", "no", "off"].includes(normalized)) return false;
+  return defaultValue;
 }
 
-function defaultAllowedHosts(host: string, port: number): string[] {
-  const hosts = new Set<string>(["localhost", "127.0.0.1", "[::1]", "::1", host]);
+export function isLoopbackHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (normalized === "localhost" || normalized === "::1") return true;
+  if (normalized.startsWith("::ffff:")) return isLoopbackHost(normalized.slice(7));
+  const parts = normalized.split(".");
+  return (
+    parts.length === 4 &&
+    parts[0] === "127" &&
+    parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+  );
+}
+
+function formatAllowedHost(value: string): string {
+  const normalized = value.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return normalized.includes(":") ? `[${normalized}]` : normalized;
+}
+
+export function defaultAllowedHosts(host: string, port: number): string[] {
+  const hosts = new Set<string>(["localhost", "127.0.0.1", "::1"]);
+  const normalizedHost = host.trim().toLowerCase();
+  if (normalizedHost && normalizedHost !== "0.0.0.0" && normalizedHost !== "::") {
+    hosts.add(normalizedHost);
+  }
   const result: string[] = [];
   for (const value of hosts) {
-    result.push(value, `${value}:${port}`);
+    const formatted = formatAllowedHost(value);
+    result.push(formatted, `${formatted}:${port}`);
   }
   return result;
 }
@@ -221,9 +246,10 @@ export function resolveHttpConfigFromEnv(
     allowedOrigins: allowedOrigins?.length ? allowedOrigins : undefined,
     enableDnsRebindingProtection:
       overrides.enableDnsRebindingProtection ??
-      process.env.MCP_HTTP_DNS_REBINDING_PROTECTION !== "false",
+      envFlag(process.env.MCP_HTTP_DNS_REBINDING_PROTECTION, true),
     allowUnauthenticated:
-      overrides.allowUnauthenticated ?? process.env.MCP_HTTP_ALLOW_UNAUTHENTICATED === "true",
+      overrides.allowUnauthenticated ??
+      envFlag(process.env.MCP_HTTP_ALLOW_UNAUTHENTICATED, false),
     version: overrides.version,
     client: overrides.client,
     log: overrides.log,
@@ -274,14 +300,23 @@ export async function startHttpServer(
   sweepTimer.unref();
 
   let effectiveAllowedHosts: string[] = [];
+  const dnsRebindingProtectionEnabled = options.enableDnsRebindingProtection ?? true;
+  const configuredAllowedHosts = options.allowedHosts?.length ? options.allowedHosts : undefined;
+
+  const isHostAllowed = (hostHeader: string | undefined): boolean => {
+    if (!dnsRebindingProtectionEnabled) return true;
+    const allowlist = configuredAllowedHosts ?? effectiveAllowedHosts;
+    if (allowlist.length === 0) return true;
+    return typeof hostHeader === "string" && allowlist.includes(hostHeader.toLowerCase());
+  };
 
   const buildTransportOptions = (
     extra: Partial<ConstructorParameters<typeof WebStandardStreamableHTTPServerTransport>[0]>
   ) => ({
     enableJsonResponse: options.enableJsonResponse ?? false,
-    allowedHosts: options.allowedHosts ?? effectiveAllowedHosts,
+    allowedHosts: configuredAllowedHosts ?? effectiveAllowedHosts,
     allowedOrigins: options.allowedOrigins,
-    enableDnsRebindingProtection: options.enableDnsRebindingProtection ?? true,
+    enableDnsRebindingProtection: dnsRebindingProtectionEnabled,
     ...extra,
   });
 
@@ -388,6 +423,14 @@ export async function startHttpServer(
   };
 
   const server = http.createServer(async (req, res) => {
+    if (!isHostAllowed(req.headers.host)) {
+      await writeWebResponse(
+        res,
+        Response.json({ error: "Invalid Host header" }, { status: 403 })
+      );
+      return;
+    }
+
     let pathname: string;
     try {
       pathname = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`).pathname;

@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { ReweApiError } from "../errors.js";
 import {
@@ -16,9 +17,13 @@ import {
 import { getDefaultConfigDir } from "../token-store.js";
 import { ReweTransport } from "./transport.js";
 
+const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
 export function getEbonPdfDir(): string {
   const override = process.env.REWE_EBON_PDF_DIR?.trim();
-  return override ? path.resolve(override) : path.join(getDefaultConfigDir(), "ebons");
+  return override
+    ? path.resolve(override.replace(/^~/, os.homedir()))
+    : path.join(getDefaultConfigDir(), "ebons");
 }
 
 /**
@@ -33,7 +38,9 @@ export function resolveEbonSavePath(savePath: string): string {
     name === ".." ||
     /[\\/\0]/.test(name) ||
     path.isAbsolute(name) ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)
+    !/^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(name) ||
+    name.endsWith(".") ||
+    WINDOWS_RESERVED_NAME.test(name)
   ) {
     throw new ReweApiError(
       "INVALID_INPUT",
@@ -110,6 +117,9 @@ export async function getEbonPdf(
     throw new ReweApiError("INVALID_INPUT", "ebonId must not be empty.");
   }
 
+  const resolvedSavePath =
+    savePath !== undefined ? resolveEbonSavePath(savePath) : undefined;
+
   const pdfBuf = await t.requestBinary(
     `/api/receipts/${encodeURIComponent(id)}/pdf`,
     {
@@ -121,8 +131,8 @@ export async function getEbonPdf(
     }
   );
 
-  if (savePath && savePath.trim()) {
-    const resolved = resolveEbonSavePath(savePath);
+  if (resolvedSavePath) {
+    const resolved = resolvedSavePath;
     fs.mkdirSync(path.dirname(resolved), { recursive: true, mode: 0o700 });
     try {
       fs.writeFileSync(resolved, pdfBuf, { flag: "wx", mode: 0o600 });
