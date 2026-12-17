@@ -43,9 +43,6 @@
   "dependencies": {
     "@modelcontextprotocol/server": "2.3.1",
     "dotenv": "^16.4.7",
-    "playwright": "^1.64.1",
-    "playwright-extra": "^4.3.6",
-    "puppeteer-extra-plugin-stealth": "^2.11.2",
     "zod": "^4.2.0"
   },
   "devDependencies": {
@@ -53,5 +50,10 @@
     "@types/node": "^22.13.9",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2"
+  },
+  "optionalDependencies": {
+    "playwright": "^1.64.1",
+    "playwright-extra": "^4.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2"
   }
 }

@@ -32,6 +32,8 @@ npm run login
 2. Sign in with your REWE account (and 2FA if enabled).
 3. Copy the `Failed to launch 'de.rewe.app://redirect?...'` line from the Console and paste it into the terminal prompt.
 
+Automated `npm run login -- --browser` uses optional Playwright dependencies (`playwright`, `playwright-extra`, `puppeteer-extra-plugin-stealth`). If they were skipped during install (for example with `--omit=optional`), add them with `npm install playwright playwright-extra puppeteer-extra-plugin-stealth` or use the manual console-copy flow above.
+
 ### 4. Verify Setup
 
 ```bash
