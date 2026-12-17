@@ -1,5 +1,4 @@
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { ReweApiError } from "../errors.js";
 import {
@@ -14,7 +13,40 @@ import {
   ReweOrderSummary,
   ReweProduct,
 } from "../types.js";
+import { getDefaultConfigDir } from "../token-store.js";
 import { ReweTransport } from "./transport.js";
+
+export function getEbonPdfDir(): string {
+  const override = process.env.REWE_EBON_PDF_DIR?.trim();
+  return override ? path.resolve(override) : path.join(getDefaultConfigDir(), "ebons");
+}
+
+/**
+ * Accepts only a plain file name; REWE receipts may not be written outside the
+ * eBon PDF directory or overwrite an existing file.
+ */
+export function resolveEbonSavePath(savePath: string): string {
+  const name = savePath.trim();
+  if (
+    !name ||
+    name === "." ||
+    name === ".." ||
+    /[\\/\0]/.test(name) ||
+    path.isAbsolute(name) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)
+  ) {
+    throw new ReweApiError(
+      "INVALID_INPUT",
+      `savePath must be a plain file name inside the eBon PDF directory (no path separators or '..'): ${savePath}`
+    );
+  }
+  const dir = getEbonPdfDir();
+  const resolved = path.resolve(dir, name);
+  if (path.dirname(resolved) !== dir) {
+    throw new ReweApiError("INVALID_INPUT", `savePath escapes the eBon PDF directory: ${savePath}`);
+  }
+  return resolved;
+}
 
 export async function listEbons(
   t: ReweTransport,
@@ -90,9 +122,19 @@ export async function getEbonPdf(
   );
 
   if (savePath && savePath.trim()) {
-    const resolved = path.resolve(savePath.trim().replace(/^~/, os.homedir()));
-    fs.mkdirSync(path.dirname(resolved), { recursive: true });
-    fs.writeFileSync(resolved, pdfBuf);
+    const resolved = resolveEbonSavePath(savePath);
+    fs.mkdirSync(path.dirname(resolved), { recursive: true, mode: 0o700 });
+    try {
+      fs.writeFileSync(resolved, pdfBuf, { flag: "wx", mode: 0o600 });
+    } catch (err: any) {
+      if (err?.code === "EEXIST") {
+        throw new ReweApiError(
+          "INVALID_INPUT",
+          `Refusing to overwrite existing file: ${resolved}. Choose a different file name.`
+        );
+      }
+      throw err;
+    }
     return {
       id,
       sizeBytes: pdfBuf.byteLength,

@@ -41,7 +41,7 @@ export function registerReceiptTools(server: McpServer, c: ReweClient): void {
         savePath: z
           .string()
           .optional()
-          .describe("Optional local file path to save the PDF directly (e.g. '~/Downloads/ebon.pdf')."),
+          .describe("Optional plain file name (e.g. 'ebon-2026-01.pdf'), saved inside the eBon PDF directory without overwriting existing files."),
       }),
       outputSchema: ebonPdfOutputSchema,
     },

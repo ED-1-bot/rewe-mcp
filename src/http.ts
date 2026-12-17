@@ -22,6 +22,7 @@ export interface HttpServerOptions {
   allowedHosts?: string[];
   allowedOrigins?: string[];
   enableDnsRebindingProtection?: boolean;
+  allowUnauthenticated?: boolean;
   version?: string;
   client?: ReweClient;
   createServer: ServerFactory;
@@ -61,6 +62,19 @@ function normalizePath(rawPath?: string): string {
 
 function sha256(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
+}
+
+function isLoopbackHost(host: string): boolean {
+  return host === "127.0.0.1" || host === "::1" || host === "[::1]" || host === "localhost";
+}
+
+function defaultAllowedHosts(host: string, port: number): string[] {
+  const hosts = new Set<string>(["localhost", "127.0.0.1", "[::1]", "::1", host]);
+  const result: string[] = [];
+  for (const value of hosts) {
+    result.push(value, `${value}:${port}`);
+  }
+  return result;
 }
 
 function isAuthorized(req: IncomingMessage, expectedToken?: string): boolean {
@@ -207,7 +221,9 @@ export function resolveHttpConfigFromEnv(
     allowedOrigins: allowedOrigins?.length ? allowedOrigins : undefined,
     enableDnsRebindingProtection:
       overrides.enableDnsRebindingProtection ??
-      Boolean(allowedHosts?.length || allowedOrigins?.length),
+      process.env.MCP_HTTP_DNS_REBINDING_PROTECTION !== "false",
+    allowUnauthenticated:
+      overrides.allowUnauthenticated ?? process.env.MCP_HTTP_ALLOW_UNAUTHENTICATED === "true",
     version: overrides.version,
     client: overrides.client,
     log: overrides.log,
@@ -224,6 +240,17 @@ export async function startHttpServer(
   const client = options.client ?? new ReweClient();
   const version = options.version ?? "0.1.0";
   const log = options.log ?? ((msg: string) => process.stderr.write(`${msg}\n`));
+
+  if (!options.authToken && !options.allowUnauthenticated) {
+    if (!isLoopbackHost(host)) {
+      throw new Error(
+        `refusing to start HTTP transport on non-loopback host ${host} without MCP_HTTP_AUTH_TOKEN. Set MCP_HTTP_AUTH_TOKEN or MCP_HTTP_ALLOW_UNAUTHENTICATED=true to override.`
+      );
+    }
+    log(
+      "WARNING: HTTP transport is running without bearer authentication on loopback. Set MCP_HTTP_AUTH_TOKEN to require it."
+    );
+  }
 
   const sessions = new Map<string, SessionEntry>();
 
@@ -246,13 +273,15 @@ export async function startHttpServer(
   }, Math.min(Math.max(Math.floor(sessionIdleMs / 2), 1000), 60_000));
   sweepTimer.unref();
 
+  let effectiveAllowedHosts: string[] = [];
+
   const buildTransportOptions = (
     extra: Partial<ConstructorParameters<typeof WebStandardStreamableHTTPServerTransport>[0]>
   ) => ({
     enableJsonResponse: options.enableJsonResponse ?? false,
-    allowedHosts: options.allowedHosts,
+    allowedHosts: options.allowedHosts ?? effectiveAllowedHosts,
     allowedOrigins: options.allowedOrigins,
-    enableDnsRebindingProtection: options.enableDnsRebindingProtection ?? false,
+    enableDnsRebindingProtection: options.enableDnsRebindingProtection ?? true,
     ...extra,
   });
 
@@ -432,6 +461,7 @@ export async function startHttpServer(
 
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : requestedPort;
+  effectiveAllowedHosts = defaultAllowedHosts(host, actualPort);
   const displayHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
   const baseUrl = `http://${displayHost}:${actualPort}`;
 

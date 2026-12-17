@@ -68,7 +68,8 @@ npm run start:http -- --port 3000 --host 127.0.0.1
 
 - Health check: `GET http://127.0.0.1:3000/healthz`
 - MCP endpoint: `POST / GET / DELETE http://127.0.0.1:3000/mcp`
-- Optional bearer protection: set `MCP_HTTP_AUTH_TOKEN=your-secret-token`
+- Bearer protection: set `MCP_HTTP_AUTH_TOKEN=your-secret-token`. Starting on a non-loopback host without a token is refused unless `MCP_HTTP_ALLOW_UNAUTHENTICATED=true` is set explicitly.
+- DNS rebinding protection is enabled by default and only accepts loopback `Host` headers; extend with `MCP_HTTP_ALLOWED_HOSTS=host1,host2`.
 
 ### Docker
 
@@ -129,7 +130,7 @@ When `/data` exists, `rewe-mcp` automatically looks for `/data/certs/certificate
 | Tool | Description | Mode |
 | --- | --- | --- |
 | `rewe_list_ebons` | List in-store digital receipts (eBons) and Bonus earned | Read-only |
-| `rewe_get_ebon_pdf` | Download eBon PDF receipt (base64 or save to `savePath`) | Stateful (idempotent) |
+| `rewe_get_ebon_pdf` | Download eBon PDF receipt (base64 or save as a plain file name in the eBon PDF directory) | Stateful (idempotent) |
 | `rewe_list_orders` | List online Pickup/Delivery order history | Read-only |
 | `rewe_get_order_details` | Fetch line items, prices, and timeslot for an online order | Read-only |
 
@@ -170,6 +171,10 @@ When `/data` exists, `rewe-mcp` automatically looks for `/data/certs/certificate
 | `MCP_HTTP_PORT` | `3000` | Listen port in HTTP mode |
 | `MCP_HTTP_PATH` | `/mcp` | HTTP MCP route path |
 | `MCP_HTTP_AUTH_TOKEN` | None | Optional Bearer token required for HTTP MCP requests |
+| `MCP_HTTP_ALLOW_UNAUTHENTICATED` | `false` | Set to `true` to allow unauthenticated HTTP on a non-loopback host |
+| `MCP_HTTP_DNS_REBINDING_PROTECTION` | `true` | Set to `false` to disable Host header validation |
+| `MCP_HTTP_ALLOWED_HOSTS` | Loopback hosts | Comma-separated `Host` header allowlist for HTTP mode |
+| `REWE_EBON_PDF_DIR` | `<config dir>/ebons` | Directory that `rewe_get_ebon_pdf` writes receipts into |
 | `MCP_HTTP_JSON_RESPONSE` | `false` | Set to `true` to prefer JSON responses over SSE |
 | `MCP_HTTP_SESSION_IDLE_MS` | `1800000` | Idle session expiry timeout (ms) |
 
