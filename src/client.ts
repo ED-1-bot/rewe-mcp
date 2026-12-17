@@ -79,9 +79,17 @@ function resolveErrorPath(data: unknown, errorPath: unknown): unknown {
   return current;
 }
 
+function hasUsableData(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (Array.isArray(value)) return value.some(hasUsableData);
+  if (typeof value === "object") return Object.values(value).some(hasUsableData);
+  return true;
+}
+
 /**
  * GraphQL gateways answer HTTP 200 with `errors` even when the requested field is null,
  * so an error only counts as swallowed when its path resolves to nothing in `data`.
+ * Errors without a path count as swallowed only when `data` carries no usable values.
  */
 function findUnresolvedGraphQlError(parsed: any): any | undefined {
   if (
@@ -94,7 +102,11 @@ function findUnresolvedGraphQlError(parsed: any): any | undefined {
   }
   if (parsed.data === null || parsed.data === undefined) return parsed.errors[0];
   return parsed.errors.find((err: any) => {
-    const value = resolveErrorPath(parsed.data, err?.path);
+    const path = err?.path;
+    if (!Array.isArray(path) || path.length === 0) {
+      return !hasUsableData(parsed.data);
+    }
+    const value = resolveErrorPath(parsed.data, path);
     return value === null || value === undefined;
   });
 }
@@ -388,7 +400,8 @@ export class ReweClient {
   private async performRequest<T = any>(
     endpoint: string,
     options: RequestOptions = {},
-    preResolvedToken?: string
+    preResolvedToken?: string,
+    refreshedEnvelopeAuth = false
   ): Promise<T> {
     const resp = await this.executeRaw(endpoint, options, preResolvedToken);
     const text = await resp.text();
@@ -403,9 +416,17 @@ export class ReweClient {
 
     const unresolvedError = findUnresolvedGraphQlError(parsed);
     if (unresolvedError) {
-      const upstreamStatus = Number(unresolvedError?.extensions?.statusCode);
+      const rawStatus = Number(unresolvedError?.extensions?.statusCode);
       const status =
-        Number.isFinite(upstreamStatus) && upstreamStatus > 0 ? upstreamStatus : 502;
+        Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : 502;
+      if (status === 401 && options.authMode !== "none" && !refreshedEnvelopeAuth) {
+        try {
+          const refreshed = await forceRefreshAccessToken(this.tokenStore);
+          return await this.performRequest<T>(endpoint, options, refreshed, true);
+        } catch {
+          // Fall through and surface the original GraphQL error
+        }
+      }
       throw new ReweApiError(
         httpStatusToErrorCode(status),
         String(unresolvedError?.message || "REWE API returned errors"),
