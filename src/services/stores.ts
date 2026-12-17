@@ -1,4 +1,3 @@
-import { getOptionalAccessToken } from "../auth.js";
 import { ReweApiError } from "../errors.js";
 import {
   mapMarketDetails,
@@ -121,31 +120,14 @@ export async function setSelectedMarket(
       // Proceed even if market metadata lookup fails or mTLS is mocked
     }
   }
-  zipCode = zipCode || currentConfig.zipCode;
-
-  if (input.syncAccount) {
-    const token = await getOptionalAccessToken();
-    if (!token) {
-      throw new ReweApiError(
-        "AUTH_REQUIRED",
-        "syncAccount=true requires an authenticated REWE session. Run 'npm run login' first."
-      );
-    }
-    await t.request("/api/customer-market-selections", {
-      host: "mobile",
-      method: "POST",
-      authMode: "required",
-      marketId,
-      zipCode,
-      serviceType,
-      includeMarketHeaders: true,
-      body: {
-        customerZipCode: zipCode,
-        serviceType,
-        wwIdent: marketId,
-      },
-    });
+  const syncZipCode = zipCode;
+  if (input.syncAccount && !syncZipCode) {
+    throw new ReweApiError(
+      "INVALID_INPUT",
+      "zipCode is required when syncAccount=true. Pass zipCode or pick a market whose postal code is known."
+    );
   }
+  zipCode = syncZipCode || currentConfig.zipCode;
 
   const updated = t.setMarketConfig({
     marketId,
@@ -159,6 +141,34 @@ export async function setSelectedMarket(
   t.invalidateCache("GET /api/stationary-offers");
   t.invalidateCache("GET /api/products");
   t.invalidateCache("GET /api/shop-overview");
+
+  if (input.syncAccount) {
+    try {
+      await t.request("/api/customer-market-selections", {
+        host: "mobile",
+        method: "POST",
+        authMode: "required",
+        marketId,
+        zipCode,
+        serviceType,
+        includeMarketHeaders: true,
+        body: {
+          customerZipCode: zipCode,
+          serviceType,
+          wwIdent: marketId,
+        },
+      });
+    } catch (err) {
+      t.setMarketConfig({
+        marketId: currentConfig.marketId,
+        zipCode: currentConfig.zipCode,
+        serviceType: currentConfig.serviceType,
+        ...(currentConfig.marketName ? { marketName: currentConfig.marketName } : {}),
+        ...(currentConfig.city ? { city: currentConfig.city } : {}),
+      });
+      throw err;
+    }
+  }
 
   return updated;
 }

@@ -164,7 +164,7 @@ When `/data` exists, `rewe-mcp` automatically looks for `/data/certs/certificate
 | `REWE_REFRESH_TOKEN` | None | Optional bootstrap refresh token |
 | `REWE_ACCESS_TOKEN` | None | Optional static/ephemeral access token |
 | `REWE_MCP_CACHE` | `true` | Set to `false` / `0` / `off` to disable in-memory TTL cache |
-| `REWE_USER_CONSENT` | `0` | `rd-user-consent` conversionOptimization flag sent to REWE; set to `1` to opt in |
+| `REWE_USER_CONSENT` | `0` | `rd-user-consent` conversionOptimization flag sent to REWE; set to `1` or `true` to opt in |
 | `REWE_MCP_CACHE_MAX_ENTRIES` | `500` | Maximum cached responses in memory |
 | `MCP_TRANSPORT` | `stdio` | Set to `http` for Streamable HTTP mode |
 | `MCP_HTTP_HOST` | `127.0.0.1` | Bind host in HTTP mode |
