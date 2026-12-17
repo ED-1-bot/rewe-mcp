@@ -64,6 +64,11 @@ export interface ReweClientOptions {
   marketConfig?: MarketConfig;
 }
 
+function resolveUserConsent(): 0 | 1 {
+  const raw = (process.env.REWE_USER_CONSENT || "").trim().toLowerCase();
+  return raw === "1" || raw === "true" ? 1 : 0;
+}
+
 function extractJwtSubject(jwt: string | undefined): string | undefined {
   if (!jwt) return undefined;
   const parts = jwt.split(".");
@@ -227,7 +232,7 @@ export class ReweClient {
             rdtga: "payment-enable-google-pay,productlist-citrusad",
             "rd-is-lsfk": "false",
             "rd-is-pickup-station": "false",
-            "rd-user-consent": '{"conversionOptimization": 1}',
+            "rd-user-consent": JSON.stringify({ conversionOptimization: resolveUserConsent() }),
           }
         : {}),
       ...(options.includeMarketHeaders
@@ -429,6 +434,7 @@ export class ReweClient {
     serviceType?: ServiceType;
     marketName?: string;
     city?: string;
+    syncAccount?: boolean;
   }): Promise<MarketConfig> => stores.setSelectedMarket(this.transport, input);
 
   // 3. Offers, Products, Categories & Recalls

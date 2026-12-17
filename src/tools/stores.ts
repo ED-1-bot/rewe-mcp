@@ -102,6 +102,13 @@ export function registerStoreTools(server: McpServer, c: ReweClient): void {
         serviceType: serviceTypeField,
         marketName: z.string().optional().describe("Optional display name override."),
         city: z.string().optional().describe("Optional city override."),
+        syncAccount: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe(
+            "Also update the market selection stored in your REWE account (changes the selected market in the REWE app). Default: false."
+          ),
       }),
       outputSchema: marketConfigSchema,
     },

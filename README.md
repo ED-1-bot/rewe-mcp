@@ -102,7 +102,7 @@ When `/data` exists, `rewe-mcp` automatically looks for `/data/certs/certificate
 | `rewe_get_market_details` | Fetch market opening hours, address, phone, and services | Read-only |
 | `rewe_get_service_portfolio` | Check Pickup & Delivery availability for a PLZ | Read-only |
 | `rewe_get_selected_market` | Read active default `marketId`, `zipCode`, and `serviceType` | Read-only |
-| `rewe_set_selected_market` | Persist default market in `store.json` | Stateful (idempotent) |
+| `rewe_set_selected_market` | Persist default market in `store.json`; `syncAccount: true` also updates the market selection in your REWE account | Stateful (idempotent) |
 
 ### Discounts, Brochure & Product Catalog
 
@@ -164,6 +164,7 @@ When `/data` exists, `rewe-mcp` automatically looks for `/data/certs/certificate
 | `REWE_REFRESH_TOKEN` | None | Optional bootstrap refresh token |
 | `REWE_ACCESS_TOKEN` | None | Optional static/ephemeral access token |
 | `REWE_MCP_CACHE` | `true` | Set to `false` / `0` / `off` to disable in-memory TTL cache |
+| `REWE_USER_CONSENT` | `0` | `rd-user-consent` conversionOptimization flag sent to REWE; set to `1` to opt in |
 | `REWE_MCP_CACHE_MAX_ENTRIES` | `500` | Maximum cached responses in memory |
 | `MCP_TRANSPORT` | `stdio` | Set to `http` for Streamable HTTP mode |
 | `MCP_HTTP_HOST` | `127.0.0.1` | Bind host in HTTP mode |
