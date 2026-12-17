@@ -85,6 +85,14 @@ export function buildAuthUrl(options?: {
   return `${AUTH_URL}?${params.toString()}`;
 }
 
+function decodeParam(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function parseRedirectParams(codeOrUrl: string): {
   code?: string;
   state?: string;
@@ -93,28 +101,33 @@ export function parseRedirectParams(codeOrUrl: string): {
   const embeddedRedirect = trimmed.match(/de\.rewe\.app:\/\/[^\s'"<>]+/i);
   const candidate = embeddedRedirect ? embeddedRedirect[0] : trimmed;
 
-  if (candidate.includes("://") || candidate.includes("?")) {
+  if (candidate.includes("://") || candidate.includes("?") || candidate.startsWith("#")) {
     try {
-      const normalized = candidate.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "https://dummy/");
+      const normalized = candidate.startsWith("#")
+        ? `https://dummy/?${candidate.slice(1)}`
+        : candidate.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "https://dummy/");
       const parsed = new URL(normalized);
-      const code = parsed.searchParams.get("code") || undefined;
-      const state = parsed.searchParams.get("state") || undefined;
-      if (code) return { code, ...(state ? { state } : {}) };
+      const fragmentParams = candidate.startsWith("#")
+        ? parsed.searchParams
+        : new URLSearchParams(parsed.hash.replace(/^#/, ""));
+      const pick = (name: string) =>
+        parsed.searchParams.get(name) || fragmentParams.get(name) || undefined;
+      const code = pick("code");
+      const state = pick("state");
+      if (code || state) {
+        return { ...(code ? { code } : {}), ...(state ? { state } : {}) };
+      }
     } catch {
       // Fallback to regex / raw input below
     }
   }
 
-  const codeMatch = candidate.match(/(?:[?&]|^)code=([^&#\s'"]+)/);
-  if (codeMatch?.[1]) {
-    let code: string;
-    try {
-      code = decodeURIComponent(codeMatch[1]);
-    } catch {
-      code = codeMatch[1];
-    }
-    const stateMatch = candidate.match(/(?:[?&]|^)state=([^&#\s'"]+)/);
-    return { code, ...(stateMatch?.[1] ? { state: stateMatch[1] } : {}) };
+  const codeMatch = candidate.match(/(?:[?&#]|^)code=([^&#\s'"]+)/);
+  const stateMatch = candidate.match(/(?:[?&#]|^)state=([^&#\s'"]+)/);
+  if (codeMatch?.[1] || stateMatch?.[1]) {
+    const code = codeMatch?.[1] ? decodeParam(codeMatch[1]) : undefined;
+    const state = stateMatch?.[1] ? decodeParam(stateMatch[1]) : undefined;
+    return { ...(code ? { code } : {}), ...(state ? { state } : {}) };
   }
 
   return { code: trimmed };
@@ -288,9 +301,21 @@ export function curlRequestOnce(
 ): Promise<AuthFetchResponse> {
   return new Promise((resolve, reject) => {
     const delimiter = Buffer.from("\n---HTTP_STATUS---");
+    const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
+    const MAX_STDERR_BYTES = 1024 * 1024;
     let tempDir: string | undefined;
     let certFile = mtlsPaths?.certPath;
     let keyFile = mtlsPaths?.keyPath;
+
+    const cleanupTempDir = () => {
+      if (!tempDir) return;
+      try {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+        tempDir = undefined;
+      } catch {
+        // Retry on a later lifecycle event
+      }
+    };
 
     if (mtlsPaths && (!certFile || !keyFile)) {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "rewe-mcp-mtls-"));
@@ -299,21 +324,17 @@ export function curlRequestOnce(
       } catch {
         // Best effort on platforms without POSIX modes
       }
-      certFile = path.join(tempDir, "cert.pem");
-      keyFile = path.join(tempDir, "key.pem");
-      fs.writeFileSync(certFile, mtlsPaths.cert, { mode: 0o600 });
-      fs.writeFileSync(keyFile, mtlsPaths.key, { mode: 0o600 });
-    }
-
-    const cleanupTempDir = () => {
-      if (!tempDir) return;
       try {
-        fs.rmSync(tempDir, { recursive: true, force: true });
-      } catch {
-        // Ignore cleanup failure
+        certFile = path.join(tempDir, "cert.pem");
+        keyFile = path.join(tempDir, "key.pem");
+        fs.writeFileSync(certFile, mtlsPaths.cert, { mode: 0o600 });
+        fs.writeFileSync(keyFile, mtlsPaths.key, { mode: 0o600 });
+      } catch (err) {
+        cleanupTempDir();
+        reject(new Error(`failed to prepare mTLS credentials for curl: ${(err as any)?.message || err}`));
+        return;
       }
-      tempDir = undefined;
-    };
+    }
 
     const args: string[] = [
       "-s",
@@ -343,16 +364,42 @@ export function curlRequestOnce(
 
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
-    child.stdout?.on("data", (c: Buffer) => stdoutChunks.push(c));
-    child.stderr?.on("data", (c: Buffer) => stderrChunks.push(c));
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let responseTooLarge = false;
+    child.stdout?.on("data", (c: Buffer) => {
+      if (responseTooLarge) return;
+      stdoutBytes += c.length;
+      if (stdoutBytes > MAX_RESPONSE_BYTES) {
+        responseTooLarge = true;
+        child.kill();
+        return;
+      }
+      stdoutChunks.push(c);
+    });
+    child.stderr?.on("data", (c: Buffer) => {
+      if (stderrBytes >= MAX_STDERR_BYTES) return;
+      const remaining = MAX_STDERR_BYTES - stderrBytes;
+      const slice = c.length > remaining ? c.subarray(0, remaining) : c;
+      stderrBytes += slice.length;
+      stderrChunks.push(slice);
+    });
 
     child.on("error", (err: any) => {
       cleanupTempDir();
+      if (signal?.aborted) {
+        reject(signal.reason ?? err);
+        return;
+      }
       reject(new Error(`curl failed: ${err?.message || err}`));
     });
 
     child.on("close", (code: number | null) => {
       cleanupTempDir();
+      if (responseTooLarge) {
+        reject(new Error(`curl response exceeded ${MAX_RESPONSE_BYTES} bytes`));
+        return;
+      }
       if (code !== 0) {
         reject(
           new Error(

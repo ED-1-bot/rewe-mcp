@@ -27,6 +27,18 @@ test("parseRedirectParams returns code and state from deep links and console lin
   });
   assert.equal(parseRedirectCode("de.rewe.app://redirect?code=abc123&state=st-9"), "abc123");
   assert.deepEqual(parseRedirectParams("plain-code"), { code: "plain-code" });
+  assert.deepEqual(parseRedirectParams("code=c&state=st%2D9"), { code: "c", state: "st-9" });
+  assert.deepEqual(parseRedirectParams("#code=c&state=st-1"), { code: "c", state: "st-1" });
+  assert.deepEqual(parseRedirectParams("de.rewe.app://redirect?code=c#state=st-2"), {
+    code: "c",
+    state: "st-2",
+  });
+});
+
+test("verifyRedirectState matches URL-encoded state values", () => {
+  assert.doesNotThrow(() =>
+    verifyRedirectState("code=c&state=st%2D9", { state: "st-9" })
+  );
 });
 
 test("verifyRedirectState accepts matching state and rejects mismatched state", () => {
