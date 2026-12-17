@@ -34,9 +34,11 @@ export const AUTH_URL = `${SSO_BASE_URL}/protocol/openid-connect/auth`;
 export const TOKEN_URL = `${SSO_BASE_URL}/protocol/openid-connect/token`;
 export const USERINFO_URL = `${SSO_BASE_URL}/protocol/openid-connect/userinfo`;
 
+export const APP_VERSION = process.env.REWE_APP_VERSION || "5.19.0";
+
 export const MOBILE_USER_AGENT =
   process.env.REWE_USER_AGENT ||
-  "REWE-Mobile-Client/5.19.0.55137 Android/14 Phone/Google_Pixel_8_Pro";
+  `REWE-Mobile-Client/${APP_VERSION}.55137 Android/14 Phone/Google_Pixel_8_Pro`;
 
 export const HOST_CONFIG = {
   mobile: (process.env.REWE_MOBILE_API_BASE || "https://mobile-clients-api.rewe.de").replace(

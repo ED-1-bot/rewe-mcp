@@ -45,7 +45,7 @@ export function registerBasketTools(server: McpServer, c: ReweClient): void {
         "Add a product (`listingId`, optional `productId`) to a REWE favorites list or remove an entry (`itemId`) from a favorites list.",
       annotations: {
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: true,
       },
       inputSchema: z.object({
@@ -152,7 +152,11 @@ export function registerBasketTools(server: McpServer, c: ReweClient): void {
       title: "Get Available REWE Pickup/Delivery Timeslots",
       description:
         "List available Abholservice (pickup) or Lieferservice (delivery) checkout timeslots and service fees for the current basket and market.",
-      annotations: { readOnlyHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
       inputSchema: z.object({
         basketId: z.string().optional(),
         marketId: marketIdField,

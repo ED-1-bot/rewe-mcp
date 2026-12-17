@@ -20,8 +20,12 @@ export class ReweAuthError extends Error {
 export const TOKENS_FILE_ENV_VAR = "REWE_TOKENS_FILE";
 export const STORE_FILE_ENV_VAR = "REWE_STORE_FILE";
 
+function hasContainerDataDir(): boolean {
+  return process.platform !== "win32" && fs.existsSync("/data");
+}
+
 export function getDefaultConfigDir(): string {
-  if (fs.existsSync("/data")) {
+  if (hasContainerDataDir()) {
     return "/data";
   }
   return path.join(os.homedir(), ".config", "rewe-mcp");
@@ -40,7 +44,7 @@ export function getTokensFilePath(): string {
   if (envPath) return path.resolve(envPath.replace(/^~/, os.homedir()));
 
   const containerData = "/data/tokens.json";
-  if (fs.existsSync(containerData) || fs.existsSync("/data")) {
+  if (hasContainerDataDir()) {
     return containerData;
   }
 
@@ -55,7 +59,7 @@ export function getMarketConfigFilePath(): string {
   if (envPath) return path.resolve(envPath.replace(/^~/, os.homedir()));
 
   const containerData = "/data/store.json";
-  if (fs.existsSync(containerData) || fs.existsSync("/data")) {
+  if (hasContainerDataDir()) {
     return containerData;
   }
 
