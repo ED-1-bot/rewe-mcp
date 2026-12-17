@@ -21,7 +21,11 @@ export const TOKENS_FILE_ENV_VAR = "REWE_TOKENS_FILE";
 export const STORE_FILE_ENV_VAR = "REWE_STORE_FILE";
 
 function hasContainerDataDir(): boolean {
-  return process.platform !== "win32" && fs.existsSync("/data");
+  return process.platform === "linux" && fs.existsSync("/data");
+}
+
+export function isContainerDataDirEnabled(): boolean {
+  return hasContainerDataDir();
 }
 
 export function getDefaultConfigDir(): string {

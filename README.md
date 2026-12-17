@@ -141,7 +141,7 @@ When `/data` exists, `rewe-mcp` automatically looks for `/data/certs/certificate
 | `rewe_manage_favorite` | Add or remove a product in a REWE favorite list | Stateful (idempotent) |
 | `rewe_get_basket` | Fetch or initialize active Pickup/Delivery basket | Stateful (idempotent) |
 | `rewe_set_basket_item` | Set absolute quantity for a `listingId` in the basket (`0` removes) | Stateful (idempotent) |
-| `rewe_get_timeslots` | List available Pickup/Delivery timeslots and fees | Read-only |
+| `rewe_get_timeslots` | List available Pickup/Delivery timeslots and fees (may create a basket) | Stateful (idempotent) |
 
 ### Grocery Trip Planning
 

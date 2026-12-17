@@ -115,7 +115,7 @@ export function registerBasketTools(server: McpServer, c: ReweClient): void {
         "Add a product listing to your REWE Pickup/Delivery basket or update its absolute quantity (set `quantity: 0` to remove the item).",
       annotations: {
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: true,
       },
       inputSchema: z.object({

@@ -34,11 +34,16 @@ export const AUTH_URL = `${SSO_BASE_URL}/protocol/openid-connect/auth`;
 export const TOKEN_URL = `${SSO_BASE_URL}/protocol/openid-connect/token`;
 export const USERINFO_URL = `${SSO_BASE_URL}/protocol/openid-connect/userinfo`;
 
-export const APP_VERSION = process.env.REWE_APP_VERSION || "5.19.0";
+export function getAppVersion(): string {
+  return process.env.REWE_APP_VERSION || "5.19.0";
+}
 
-export const MOBILE_USER_AGENT =
-  process.env.REWE_USER_AGENT ||
-  `REWE-Mobile-Client/${APP_VERSION}.55137 Android/14 Phone/Google_Pixel_8_Pro`;
+export function getMobileUserAgent(): string {
+  return (
+    process.env.REWE_USER_AGENT ||
+    `REWE-Mobile-Client/${getAppVersion()}.55137 Android/14 Phone/Google_Pixel_8_Pro`
+  );
+}
 
 export const HOST_CONFIG = {
   mobile: (process.env.REWE_MOBILE_API_BASE || "https://mobile-clients-api.rewe.de").replace(
@@ -295,7 +300,7 @@ export async function authFetch(
 
   const method = (options.method || "GET").toUpperCase();
   const mergedHeaders: Record<string, string> = {
-    "User-Agent": MOBILE_USER_AGENT,
+    "User-Agent": getMobileUserAgent(),
     "Accept-Language": "de-DE,de;q=0.9",
     ...(options.headers || {}),
   };

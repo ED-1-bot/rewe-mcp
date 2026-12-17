@@ -43,7 +43,7 @@ const EXPECTED_STATEFUL_TOOLS = [
   "rewe_get_timeslots",
 ];
 
-const EXPECTED_DESTRUCTIVE_TOOLS = ["rewe_manage_favorite"];
+const EXPECTED_DESTRUCTIVE_TOOLS = ["rewe_manage_favorite", "rewe_set_basket_item"];
 
 function jsonResponse(payload: unknown, status = 200) {
   const body = JSON.stringify(payload);
@@ -185,6 +185,11 @@ test("createServer: registers all 30 rewe_* tools with schemas, annotations, and
       assert.ok(tool, `Missing read-only tool ${name}`);
       assert.ok(tool.outputSchema, `Missing outputSchema on ${name}`);
       assert.equal(tool.annotations?.readOnlyHint, true, `${name} must have readOnlyHint: true`);
+      assert.notEqual(
+        tool.annotations?.destructiveHint,
+        true,
+        `${name} must not be destructive`
+      );
     }
 
     for (const name of EXPECTED_STATEFUL_TOOLS) {

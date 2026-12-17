@@ -1,7 +1,7 @@
 import * as crypto from "node:crypto";
 import {
   HOST_CONFIG,
-  MOBILE_USER_AGENT,
+  getMobileUserAgent,
   authFetch,
   forceRefreshAccessToken,
   getAuthStatus,
@@ -218,7 +218,7 @@ export class ReweClient {
     const baseHeaders: Record<string, string> = {
       Accept: "application/json",
       "Accept-Language": "de-DE,de;q=0.9",
-      "User-Agent": MOBILE_USER_AGENT,
+      "User-Agent": getMobileUserAgent(),
       ...(host === "mobile" || host === "msco"
         ? {
             rdfa: this.rdfaId,

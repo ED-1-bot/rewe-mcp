@@ -79,7 +79,7 @@ export function loadMtlsCredentials(): LoadedMtlsCredentials {
   }
 
   const containerPair =
-    process.platform === "win32" ? null : findCertPairInDir("/data/certs");
+    process.platform === "linux" ? findCertPairInDir("/data/certs") : null;
   if (containerPair) {
     return {
       cert: fs.readFileSync(containerPair.certPath, "utf-8"),
