@@ -27,13 +27,22 @@ export function registerStoreTools(server: McpServer, c: ReweClient): void {
           .string()
           .min(1)
           .describe("City, street, market name, or zip code (e.g. 'Köln', '50667', 'Berlin Alexanderplatz')."),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(20)
+          .default(10)
+          .describe("Maximum markets to return (default 10, max 20)."),
       }),
       outputSchema: searchMarketsOutputSchema,
     },
-    withJsonTool(async ({ query }) => {
-      const markets = await c.searchMarkets(query);
+    withJsonTool(async ({ query, limit }) => {
+      const matches = await c.searchMarkets(query);
+      const markets = matches.slice(0, limit);
       return {
         count: markets.length,
+        totalCount: matches.length,
         markets,
       };
     })

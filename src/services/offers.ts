@@ -203,7 +203,7 @@ export async function searchProducts(
     ...(block.search?.term?.corrected
       ? { correctedQuery: String(block.search.term.corrected) }
       : {}),
-    products: rawList.map(mapProductSummary),
+    products: rawList.slice(0, objectsPerPage).map(mapProductSummary),
   };
 }
 

@@ -98,7 +98,7 @@ When `/data` exists, `rewe-mcp` automatically looks for `/data/certs/certificate
 
 | Tool | Description | Mode |
 | --- | --- | --- |
-| `rewe_search_markets` | Search REWE stores by city, street, name, or PLZ | Read-only |
+| `rewe_search_markets` | Search REWE stores by city, street, name, or PLZ (default 10 results, `limit` up to 20) | Read-only |
 | `rewe_get_market_details` | Fetch market opening hours, address, phone, and services | Read-only |
 | `rewe_get_service_portfolio` | Check Pickup & Delivery availability for a PLZ | Read-only |
 | `rewe_get_selected_market` | Read active default `marketId`, `zipCode`, and `serviceType` | Read-only |
@@ -111,7 +111,7 @@ When `/data` exists, `rewe-mcp` automatically looks for `/data/certs/certificate
 | `rewe_get_discounts` | Fetch weekly market discounts (*Angebote*) grouped by category | Read-only |
 | `rewe_search_discounts` | Filter weekly stationary offers by keyword | Read-only |
 | `rewe_get_brochure` | Fetch digital weekly brochure (*Prospekt*) metadata | Read-only |
-| `rewe_search_products` | Search live Pickup/Delivery assortment by keyword, EAN, or category | Read-only |
+| `rewe_search_products` | Search live Pickup/Delivery assortment by keyword, EAN, or category (returns at most `objectsPerPage` products) | Read-only |
 | `rewe_get_product_details` | Fetch full product details, ingredients, allergens, and nutrition | Read-only |
 | `rewe_get_shop_categories` | Browse REWE online shop category tree for a market | Read-only |
 | `rewe_get_product_recalls` | List active REWE safety product recalls (*Produktrückrufe*) | Read-only |
