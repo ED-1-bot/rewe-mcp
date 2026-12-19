@@ -73,8 +73,8 @@ test("startHttpServer: serves /healthz, supports multi-session Streamable HTTP, 
       arguments: { query: "Köln" },
     });
 
-    assert.equal((r1.structuredContent as any).markets[0].wwIdent, "840174");
-    assert.equal((r2.structuredContent as any).markets[0].wwIdent, "840174");
+    assert.equal(JSON.parse(r1.content[0].text as string).markets[0].wwIdent, "840174");
+    assert.equal(JSON.parse(r2.content[0].text as string).markets[0].wwIdent, "840174");
     assert.equal(marketApiCalls, 1, "Second session must hit the shared TtlCache");
   } finally {
     await client1.close().catch(() => {});

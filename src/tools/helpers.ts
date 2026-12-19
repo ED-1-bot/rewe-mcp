@@ -23,7 +23,7 @@ export const serviceTypeField = z
 export function toolError(error: unknown) {
   const payload = normalizeToolError(error);
   return {
-    content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+    content: [{ type: "text" as const, text: JSON.stringify(payload) }],
     isError: true,
   };
 }
@@ -34,15 +34,7 @@ export function withJsonTool<TArgs>(
   return async (args: TArgs) => {
     try {
       const result = await fn(args);
-      const text = JSON.stringify(result, null, 2);
-      const isPlainObj =
-        result !== null && typeof result === "object" && !Array.isArray(result);
-      return {
-        content: [{ type: "text" as const, text }],
-        ...(isPlainObj
-          ? { structuredContent: JSON.parse(text) as Record<string, unknown> }
-          : {}),
-      };
+      return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
     } catch (error: unknown) {
       return toolError(error);
     }

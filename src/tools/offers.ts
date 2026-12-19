@@ -7,15 +7,6 @@ import {
   withJsonTool,
   zipCodeField,
 } from "./helpers.js";
-import {
-  brochureOutputSchema,
-  discountsOutputSchema,
-  productDetailsOutputSchema,
-  recallsOutputSchema,
-  searchDiscountsOutputSchema,
-  searchProductsOutputSchema,
-  shopCategoriesOutputSchema,
-} from "./schemas.js";
 
 export function registerOfferTools(server: McpServer, c: ReweClient): void {
   server.registerTool(
@@ -40,7 +31,6 @@ export function registerOfferTools(server: McpServer, c: ReweClient): void {
           .optional()
           .describe("Optional maximum number of total offers to return."),
       }),
-      outputSchema: discountsOutputSchema,
     },
     withJsonTool((args) => c.getMarketDiscounts(args))
   );
@@ -58,7 +48,6 @@ export function registerOfferTools(server: McpServer, c: ReweClient): void {
         zipCode: zipCodeField,
         limit: z.number().int().min(1).max(200).optional(),
       }),
-      outputSchema: searchDiscountsOutputSchema,
     },
     withJsonTool(({ query, marketId, zipCode, limit }) =>
       c.searchDiscounts(query, { marketId, zipCode, limit })
@@ -75,7 +64,6 @@ export function registerOfferTools(server: McpServer, c: ReweClient): void {
       inputSchema: z.object({
         marketId: marketIdField,
       }),
-      outputSchema: brochureOutputSchema,
     },
     withJsonTool(async ({ marketId }) => {
       const resolvedId = marketId || c.getSelectedMarket().marketId;
@@ -111,7 +99,6 @@ export function registerOfferTools(server: McpServer, c: ReweClient): void {
         zipCode: zipCodeField,
         serviceType: serviceTypeField,
       }),
-      outputSchema: searchProductsOutputSchema,
     },
     withJsonTool((args) => c.searchProducts(args))
   );
@@ -129,7 +116,6 @@ export function registerOfferTools(server: McpServer, c: ReweClient): void {
         zipCode: zipCodeField,
         serviceType: serviceTypeField,
       }),
-      outputSchema: productDetailsOutputSchema,
     },
     withJsonTool(({ productId, marketId, zipCode, serviceType }) =>
       c.getProductDetails(productId, { marketId, zipCode, serviceType })
@@ -148,7 +134,6 @@ export function registerOfferTools(server: McpServer, c: ReweClient): void {
         zipCode: zipCodeField,
         serviceType: serviceTypeField,
       }),
-      outputSchema: shopCategoriesOutputSchema,
     },
     withJsonTool(async ({ marketId, zipCode, serviceType }) => {
       const categories = await c.getShopCategories({
@@ -168,7 +153,6 @@ export function registerOfferTools(server: McpServer, c: ReweClient): void {
         "Fetch active REWE product safety recalls (Produktrückrufe).",
       annotations: { readOnlyHint: true },
       inputSchema: z.object({}),
-      outputSchema: recallsOutputSchema,
     },
     withJsonTool(async () => {
       const recalls = await c.getProductRecalls();

@@ -2,7 +2,6 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ReweClient } from "../client.js";
 import { marketIdField, withJsonTool, zipCodeField } from "./helpers.js";
-import { regularProductsOutputSchema, tripPlanOutputSchema } from "./schemas.js";
 
 export function registerPlannerTools(server: McpServer, c: ReweClient): void {
   server.registerTool(
@@ -31,7 +30,6 @@ export function registerPlannerTools(server: McpServer, c: ReweClient): void {
           .describe("Minimum purchase count threshold (default: 1)."),
         limit: z.number().int().min(1).max(200).optional().default(50),
       }),
-      outputSchema: regularProductsOutputSchema,
     },
     withJsonTool((args) => c.getRegularProducts(args))
   );
@@ -57,7 +55,6 @@ export function registerPlannerTools(server: McpServer, c: ReweClient): void {
           .optional()
           .describe("If true, omit regular items that have no current offer or coupon match."),
       }),
-      outputSchema: tripPlanOutputSchema,
     },
     withJsonTool((args) => c.planGroceryTrip(args))
   );

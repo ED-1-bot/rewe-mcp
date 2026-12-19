@@ -2,11 +2,6 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ReweClient } from "../client.js";
 import { withJsonTool } from "./helpers.js";
-import {
-  recipeDetailsOutputSchema,
-  recipePopularTermsOutputSchema,
-  searchRecipesOutputSchema,
-} from "./schemas.js";
 
 export function registerRecipeTools(server: McpServer, c: ReweClient): void {
   server.registerTool(
@@ -34,7 +29,6 @@ export function registerRecipeTools(server: McpServer, c: ReweClient): void {
         tags: z.array(z.string()).optional().describe("Optional lowercase recipe tags (e.g. ['vegan', 'gesund'])."),
         sorting: z.string().optional(),
       }),
-      outputSchema: searchRecipesOutputSchema,
     },
     withJsonTool((args) => c.searchRecipes(args))
   );
@@ -49,7 +43,6 @@ export function registerRecipeTools(server: McpServer, c: ReweClient): void {
       inputSchema: z.object({
         recipeId: z.string().min(1).describe("REWE recipe ID (e.g. 'blt4aaa7361ba69f8c8')."),
       }),
-      outputSchema: recipeDetailsOutputSchema,
     },
     withJsonTool(({ recipeId }) => c.getRecipeDetails(recipeId))
   );
@@ -62,7 +55,6 @@ export function registerRecipeTools(server: McpServer, c: ReweClient): void {
         "Fetch trending/popular recipe search terms shown on the REWE recipes landing page.",
       annotations: { readOnlyHint: true },
       inputSchema: z.object({}),
-      outputSchema: recipePopularTermsOutputSchema,
     },
     withJsonTool(async () => {
       const terms = await c.getRecipePopularTerms();

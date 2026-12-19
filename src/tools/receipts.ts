@@ -2,12 +2,6 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ReweClient } from "../client.js";
 import { withJsonTool } from "./helpers.js";
-import {
-  ebonPdfOutputSchema,
-  listEbonsOutputSchema,
-  listOrdersOutputSchema,
-  orderDetailsOutputSchema,
-} from "./schemas.js";
 
 export function registerReceiptTools(server: McpServer, c: ReweClient): void {
   server.registerTool(
@@ -20,7 +14,6 @@ export function registerReceiptTools(server: McpServer, c: ReweClient): void {
       inputSchema: z.object({
         limit: z.number().int().min(1).max(200).optional().describe("Maximum number of eBons to return."),
       }),
-      outputSchema: listEbonsOutputSchema,
     },
     withJsonTool(({ limit }) => c.listEbons(limit))
   );
@@ -43,7 +36,6 @@ export function registerReceiptTools(server: McpServer, c: ReweClient): void {
           .optional()
           .describe("Optional local file path to save the PDF directly (e.g. '~/Downloads/ebon.pdf')."),
       }),
-      outputSchema: ebonPdfOutputSchema,
     },
     withJsonTool(({ ebonId, savePath }) => c.getEbonPdf(ebonId, savePath))
   );
@@ -58,7 +50,6 @@ export function registerReceiptTools(server: McpServer, c: ReweClient): void {
       inputSchema: z.object({
         limit: z.number().int().min(1).max(100).optional().describe("Maximum number of orders to return."),
       }),
-      outputSchema: listOrdersOutputSchema,
     },
     withJsonTool(async ({ limit }) => {
       const orders = await c.listOrders(limit);
@@ -76,7 +67,6 @@ export function registerReceiptTools(server: McpServer, c: ReweClient): void {
       inputSchema: z.object({
         orderId: z.string().min(1).describe("Online order ID from rewe_list_orders."),
       }),
-      outputSchema: orderDetailsOutputSchema,
     },
     withJsonTool(({ orderId }) => c.getOrderDetails(orderId))
   );

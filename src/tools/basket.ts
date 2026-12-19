@@ -7,12 +7,6 @@ import {
   withJsonTool,
   zipCodeField,
 } from "./helpers.js";
-import {
-  basketOutputSchema,
-  favoritesOutputSchema,
-  manageFavoriteOutputSchema,
-  timeslotsOutputSchema,
-} from "./schemas.js";
 
 export function registerBasketTools(server: McpServer, c: ReweClient): void {
   server.registerTool(
@@ -29,7 +23,6 @@ export function registerBasketTools(server: McpServer, c: ReweClient): void {
           .default(true)
           .describe("Include full product metadata and listingIds (default: true)."),
       }),
-      outputSchema: favoritesOutputSchema,
     },
     withJsonTool(async ({ includeProducts }) => {
       const lists = await c.getFavorites({ includeProducts });
@@ -70,7 +63,6 @@ export function registerBasketTools(server: McpServer, c: ReweClient): void {
           .optional()
           .describe("Required when action='remove': line item ID (`itemId`) from rewe_get_favorites."),
       }),
-      outputSchema: manageFavoriteOutputSchema,
     },
     withJsonTool(async ({ action, listId, listingId, productId, quantity, itemId }) => {
       if (action === "add") {
@@ -102,7 +94,6 @@ export function registerBasketTools(server: McpServer, c: ReweClient): void {
         zipCode: zipCodeField,
         serviceType: serviceTypeField,
       }),
-      outputSchema: basketOutputSchema,
     },
     withJsonTool((args) => c.createOrGetBasket(args))
   );
@@ -141,7 +132,6 @@ export function registerBasketTools(server: McpServer, c: ReweClient): void {
         zipCode: zipCodeField,
         serviceType: serviceTypeField,
       }),
-      outputSchema: basketOutputSchema,
     },
     withJsonTool((args) => c.setBasketItemQuantity(args))
   );
@@ -159,7 +149,6 @@ export function registerBasketTools(server: McpServer, c: ReweClient): void {
         zipCode: zipCodeField,
         serviceType: serviceTypeField,
       }),
-      outputSchema: timeslotsOutputSchema,
     },
     withJsonTool(async (args) => {
       const timeslots = await c.getTimeslots(args);

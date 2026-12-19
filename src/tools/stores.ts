@@ -7,12 +7,6 @@ import {
   withJsonTool,
   zipCodeField,
 } from "./helpers.js";
-import {
-  marketConfigSchema,
-  marketDetailsOutputSchema,
-  searchMarketsOutputSchema,
-  servicePortfolioOutputSchema,
-} from "./schemas.js";
 
 export function registerStoreTools(server: McpServer, c: ReweClient): void {
   server.registerTool(
@@ -28,7 +22,6 @@ export function registerStoreTools(server: McpServer, c: ReweClient): void {
           .min(1)
           .describe("City, street, market name, or zip code (e.g. 'Köln', '50667', 'Berlin Alexanderplatz')."),
       }),
-      outputSchema: searchMarketsOutputSchema,
     },
     withJsonTool(async ({ query }) => {
       const markets = await c.searchMarkets(query);
@@ -49,7 +42,6 @@ export function registerStoreTools(server: McpServer, c: ReweClient): void {
       inputSchema: z.object({
         marketId: marketIdField,
       }),
-      outputSchema: marketDetailsOutputSchema,
     },
     withJsonTool(({ marketId }) => c.getMarketDetails(marketId))
   );
@@ -64,7 +56,6 @@ export function registerStoreTools(server: McpServer, c: ReweClient): void {
       inputSchema: z.object({
         zipCode: zipCodeField,
       }),
-      outputSchema: servicePortfolioOutputSchema,
     },
     withJsonTool(({ zipCode }) => c.getServicePortfolio(zipCode))
   );
@@ -77,7 +68,6 @@ export function registerStoreTools(server: McpServer, c: ReweClient): void {
         "Show the currently active default REWE marketId (`wwIdent`), zipCode (PLZ), and serviceType (`PICKUP` or `DELIVERY`).",
       annotations: { readOnlyHint: true },
       inputSchema: z.object({}),
-      outputSchema: marketConfigSchema,
     },
     withJsonTool(async () => c.getSelectedMarket())
   );
@@ -103,7 +93,6 @@ export function registerStoreTools(server: McpServer, c: ReweClient): void {
         marketName: z.string().optional().describe("Optional display name override."),
         city: z.string().optional().describe("Optional city override."),
       }),
-      outputSchema: marketConfigSchema,
     },
     withJsonTool((input) => c.setSelectedMarket(input))
   );

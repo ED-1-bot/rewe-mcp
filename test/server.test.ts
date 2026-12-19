@@ -7,6 +7,8 @@ import { normalizeToolError } from "../src/errors.js";
 import { createServer } from "../src/index.js";
 import { MemoryTokenStore, ReweAuthError } from "../src/token-store.js";
 
+const jsonPayload = (res: any): any => JSON.parse(res.content[0].text as string);
+
 const EXPECTED_READ_ONLY_TOOLS = [
   "rewe_auth_status",
   "rewe_get_profile",
@@ -181,14 +183,12 @@ test("createServer: registers all 30 rewe_* tools with schemas, annotations, and
     for (const name of EXPECTED_READ_ONLY_TOOLS) {
       const tool = byName.get(name);
       assert.ok(tool, `Missing read-only tool ${name}`);
-      assert.ok(tool.outputSchema, `Missing outputSchema on ${name}`);
       assert.equal(tool.annotations?.readOnlyHint, true, `${name} must have readOnlyHint: true`);
     }
 
     for (const name of EXPECTED_STATEFUL_TOOLS) {
       const tool = byName.get(name);
       assert.ok(tool, `Missing stateful tool ${name}`);
-      assert.ok(tool.outputSchema, `Missing outputSchema on ${name}`);
       assert.equal(tool.annotations?.readOnlyHint, false, `${name} must have readOnlyHint: false`);
       assert.equal(tool.annotations?.destructiveHint, false, `${name} must have destructiveHint: false`);
       assert.equal(tool.annotations?.idempotentHint, true, `${name} must have idempotentHint: true`);
@@ -199,37 +199,39 @@ test("createServer: registers all 30 rewe_* tools with schemas, annotations, and
       arguments: { query: "Köln" },
     });
     assert.equal(Boolean(marketsRes.isError), false);
-    assert.equal((marketsRes.structuredContent as any).count, 1);
-    assert.equal((marketsRes.structuredContent as any).markets[0].wwIdent, "840174");
+    assert.equal(jsonPayload(marketsRes).count, 1);
+    assert.equal(jsonPayload(marketsRes).markets[0].wwIdent, "840174");
+    assert.equal(marketsRes.structuredContent, undefined);
+    assert.ok(!(marketsRes.content[0].text as string).includes("\n"));
 
     const discountsRes = await client.callTool({
       name: "rewe_get_discounts",
       arguments: { marketId: "840174" },
     });
     assert.equal(Boolean(discountsRes.isError), false);
-    assert.equal((discountsRes.structuredContent as any).totalOffers, 1);
+    assert.equal(jsonPayload(discountsRes).totalOffers, 1);
 
     const productsRes = await client.callTool({
       name: "rewe_search_products",
       arguments: { query: "Vollmilch" },
     });
     assert.equal(Boolean(productsRes.isError), false);
-    assert.equal((productsRes.structuredContent as any).products[0].listingId, "l-milch");
+    assert.equal(jsonPayload(productsRes).products[0].listingId, "l-milch");
 
     const basketRes = await client.callTool({
       name: "rewe_get_basket",
       arguments: {},
     });
     assert.equal(Boolean(basketRes.isError), false);
-    assert.equal((basketRes.structuredContent as any).id, "bsk-1");
+    assert.equal(jsonPayload(basketRes).id, "bsk-1");
 
     const updateBasketRes = await client.callTool({
       name: "rewe_set_basket_item",
       arguments: { listingId: "l-milch", quantity: 2, basketId: "bsk-1", version: 3 },
     });
     assert.equal(Boolean(updateBasketRes.isError), false);
-    assert.equal((updateBasketRes.structuredContent as any).totalQuantity, 2);
-    assert.equal((updateBasketRes.structuredContent as any).totalPrice, 2.3);
+    assert.equal(jsonPayload(updateBasketRes).totalQuantity, 2);
+    assert.equal(jsonPayload(updateBasketRes).totalPrice, 2.3);
   } finally {
     await client.close();
     await server.close();
