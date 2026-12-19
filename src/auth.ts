@@ -549,9 +549,14 @@ function getExpiresAtMs(tokens: TokensData | null): number | null {
   return null;
 }
 
-export async function getValidAccessToken(tokenStore?: TokenStore): Promise<string> {
+export interface AccessContext {
+  accessToken: string;
+  tokens: TokensData | null;
+}
+
+export async function getAccessContext(tokenStore?: TokenStore): Promise<AccessContext> {
   const store = tokenStore || getTokenStore();
-  const tokens = await loadTokens(store);
+  let tokens = await loadTokens(store);
   const envAccessToken = process.env.REWE_ACCESS_TOKEN?.trim();
   const { token: refreshToken } = resolveRefreshToken(tokens);
 
@@ -575,6 +580,7 @@ export async function getValidAccessToken(tokenStore?: TokenStore): Promise<stri
     try {
       const fresh = await refreshTokens(refreshToken, store);
       accessToken = fresh.access_token;
+      tokens = fresh;
     } catch (err) {
       if (!accessToken) throw err;
     }
@@ -587,18 +593,14 @@ export async function getValidAccessToken(tokenStore?: TokenStore): Promise<stri
     );
   }
 
-  return accessToken;
+  return { accessToken, tokens };
 }
 
-export async function forceRefreshAccessToken(tokenStore?: TokenStore): Promise<string> {
-  const store = tokenStore || getTokenStore();
-  const fresh = await refreshTokens(undefined, store);
-  return fresh.access_token;
-}
-
-export async function getOptionalAccessToken(tokenStore?: TokenStore): Promise<string | null> {
+export async function getOptionalAccessContext(
+  tokenStore?: TokenStore
+): Promise<AccessContext | null> {
   try {
-    return await getValidAccessToken(tokenStore);
+    return await getAccessContext(tokenStore);
   } catch (err) {
     if (
       err instanceof ReweAuthError &&
@@ -608,6 +610,21 @@ export async function getOptionalAccessToken(tokenStore?: TokenStore): Promise<s
     }
     throw err;
   }
+}
+
+export async function getValidAccessToken(tokenStore?: TokenStore): Promise<string> {
+  return (await getAccessContext(tokenStore)).accessToken;
+}
+
+export async function forceRefreshAccessToken(tokenStore?: TokenStore): Promise<string> {
+  const store = tokenStore || getTokenStore();
+  const fresh = await refreshTokens(undefined, store);
+  return fresh.access_token;
+}
+
+export async function getOptionalAccessToken(tokenStore?: TokenStore): Promise<string | null> {
+  const ctx = await getOptionalAccessContext(tokenStore);
+  return ctx ? ctx.accessToken : null;
 }
 
 export async function getAuthStatus(tokenStore?: TokenStore): Promise<AuthSessionStatus> {

@@ -5,10 +5,11 @@ import {
   authFetch,
   forceRefreshAccessToken,
   getAuthStatus,
+  getAccessContext,
+  getOptionalAccessContext,
   getOptionalAccessToken,
   getValidAccessToken,
   loadMarketConfig,
-  loadTokens,
   saveMarketConfig,
   type AuthFetchOptions,
   type AuthFetchResponse,
@@ -51,6 +52,7 @@ import {
   ServiceType,
   ShopCategory,
   Timeslot,
+  TokensData,
 } from "./types.js";
 
 export { CACHE_TTL, ReweApiError, normalizeToolError };
@@ -161,14 +163,13 @@ export class ReweClient {
     return this.hostOverrides[host] || HOST_CONFIG[host];
   }
 
-  private async authScope(authMode: RequestOptions["authMode"]): Promise<string> {
-    if (authMode === "none") return "anonymous";
-    const tokens = await loadTokens(this.tokenStore);
-    const principal =
-      extractJwtSubject(tokens?.id_token) ||
-      extractJwtSubject(tokens?.access_token) ||
-      tokens?.refresh_token ||
-      tokens?.access_token;
+  private authScope(tokens: TokensData | null): string {
+    const principal = tokens
+      ? extractJwtSubject(tokens.id_token) ||
+        extractJwtSubject(tokens.access_token) ||
+        tokens.refresh_token ||
+        tokens.access_token
+      : undefined;
     const scope = principal
       ? cacheKey("auth", [principal]).split(" ").pop()!
       : "anonymous";
@@ -266,13 +267,14 @@ export class ReweClient {
       return await this.performRequest<T>(endpoint, { ...options, host });
     }
 
-    const token =
+    const context =
       authMode === "none"
-        ? undefined
+        ? null
         : authMode === "optional"
-          ? (await getOptionalAccessToken(this.tokenStore)) ?? undefined
-          : await getValidAccessToken(this.tokenStore);
-    const scope = await this.authScope(token ? authMode : "none");
+          ? await getOptionalAccessContext(this.tokenStore)
+          : await getAccessContext(this.tokenStore);
+    const token = context?.accessToken;
+    const scope = this.authScope(context?.tokens ?? null);
     const key = cacheKeyFor(
       baseUrl,
       endpoint,
